@@ -251,3 +251,68 @@ exports.getPurchaseHistory = async (req, res) => {
     });
   }
 };
+
+// Get sales history for the logged-in artist
+exports.getArtistSalesHistory = async (req, res) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    // Find artworks owned by this artist
+    const artworks = await Artwork.find({
+      artist: req.user._id,
+    }).select("_id");
+
+    const artworkIds = artworks.map((artwork) => artwork._id);
+
+    // Find purchases of the artist's artworks
+    const [sales, totalSales, revenueResult] = await Promise.all([
+      Purchase.find({ artwork: { $in: artworkIds } })
+        .populate("buyer", "name email photoURL")
+        .populate("artwork", "title imageURL category price")
+        .populate("transaction", "amount currency status createdAt")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+
+      Purchase.countDocuments({
+        artwork: { $in: artworkIds },
+      }),
+
+      Purchase.aggregate([
+        {
+          $match: {
+            artwork: { $in: artworkIds },
+          },
+        },
+        {
+          $group: {
+            _id: null,
+            totalRevenue: { $sum: "$amount" },
+          },
+        },
+      ]),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      sales,
+      summary: {
+        totalSales,
+        totalRevenue: revenueResult[0]?.totalRevenue || 0,
+      },
+      pagination: {
+        currentPage: page,
+        totalPages: Math.ceil(totalSales / limit),
+        limit,
+      },
+    });
+  } catch (error) {
+    console.error("Artist sales history error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve artist sales history.",
+    });
+  }
+};

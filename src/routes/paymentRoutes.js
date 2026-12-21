@@ -2,11 +2,13 @@ const express = require("express");
 const router = express.Router();
 
 const verifyToken = require("../middleware/verifyToken");
+const authorizeRole = require("../middleware/authorizeRole");
 
 const {
   createArtworkCheckout,
   createSubscriptionCheckout,
   getPurchaseHistory,
+  getArtistSalesHistory,
 } = require("../controllers/paymentController");
 
 const {
@@ -22,6 +24,13 @@ router.post("/subscription/checkout", verifyToken, createSubscriptionCheckout);
 
 // Authenticated purchase history
 router.get("/history", verifyToken, getPurchaseHistory);
+
+router.get(
+  "/artist/sales",
+  verifyToken,
+  authorizeRole("artist"),
+  getArtistSalesHistory
+);
 
 // Public SSLCommerz callbacks
 router.post("/success", paymentSuccess);
