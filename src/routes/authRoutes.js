@@ -6,6 +6,7 @@ const {
   login,
   logout,
   getMe,
+  updateProfile,
 } = require("../controllers/authController");
 
 const verifyToken = require("../middleware/verifyToken");
@@ -15,7 +16,8 @@ router.post("/register", register);
 router.post("/login", login);
 router.post("/logout", logout);
 
-// Protected route
+// Protected routes
 router.get("/me", verifyToken, getMe);
+router.patch("/profile", verifyToken, updateProfile);
 
 module.exports = router;

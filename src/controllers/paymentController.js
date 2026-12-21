@@ -213,3 +213,41 @@ exports.createSubscriptionCheckout = async (req, res) => {
     });
   }
 };
+
+// Get current user's purchase history
+exports.getPurchaseHistory = async (req, res) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const [purchases, totalPurchases] = await Promise.all([
+      Purchase.find({ buyer: req.user._id })
+        .populate("artwork", "title imageURL category price artist")
+        .populate("transaction", "amount currency status createdAt")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit),
+
+      Purchase.countDocuments({ buyer: req.user._id }),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      purchases,
+      pagination: {
+        totalPurchases,
+        currentPage: page,
+        totalPages: Math.ceil(totalPurchases / limit),
+        limit,
+      },
+    });
+  } catch (error) {
+    console.error("Purchase history error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve purchase history.",
+    });
+  }
+};

@@ -184,3 +184,84 @@ exports.getMe = async (req, res) => {
     },
   });
 };
+
+// Update current user profile
+exports.updateProfile = async (req, res) => {
+  try {
+    const { name, photoURL } = req.body;
+
+    const updates = {};
+
+    if (name !== undefined) {
+      if (typeof name !== "string" || !name.trim()) {
+        return res.status(400).json({
+          success: false,
+          message: "Name cannot be empty.",
+        });
+      }
+
+      if (name.trim().length > 80) {
+        return res.status(400).json({
+          success: false,
+          message: "Name cannot exceed 80 characters.",
+        });
+      }
+
+      updates.name = name.trim();
+    }
+
+    if (photoURL !== undefined) {
+      if (typeof photoURL !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid profile photo URL.",
+        });
+      }
+
+      const isValidURL =
+        photoURL === "" || /^https?:\/\/\S+$/i.test(photoURL);
+
+      if (!isValidURL) {
+        return res.status(400).json({
+          success: false,
+          message: "Profile photo must be a valid HTTP or HTTPS URL.",
+        });
+      }
+
+      updates.photoURL = photoURL;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No profile changes provided.",
+      });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: updates },
+      { new: true, runValidators: true }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "Profile updated successfully.",
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        photoURL: user.photoURL,
+        subscription: user.subscription,
+      },
+    });
+  } catch (error) {
+    console.error("Profile update error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update profile.",
+    });
+  }
+};
