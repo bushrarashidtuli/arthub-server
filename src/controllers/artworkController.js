@@ -1,6 +1,7 @@
 
 const Artwork = require("../models/Artwork");
 const User = require("../models/User");
+const Purchase = require("../models/Purchase");
 
 const allowedCategories = [
   "Painting",
@@ -389,6 +390,18 @@ exports.deleteArtwork = async (req, res) => {
       });
     }
 
+    const existingPurchase = await Purchase.exists({
+      artwork: artwork._id,
+    });
+
+    if (existingPurchase) {
+      return res.status(409).json({
+        success: false,
+        message:
+          "This artwork has been purchased and cannot be deleted because it is part of a buyer's purchase history.",
+      });
+    }
+
     await artwork.deleteOne();
 
     return res.json({
@@ -398,7 +411,7 @@ exports.deleteArtwork = async (req, res) => {
   } catch (error) {
     console.error("Delete artwork error:", error);
 
-    return res.status(400).json({
+    return res.status(500).json({
       success: false,
       message: "Unable to delete artwork.",
     });
