@@ -1,4 +1,6 @@
+
 const Artwork = require("../models/Artwork");
+const User = require("../models/User");
 
 const allowedCategories = [
   "Painting",
@@ -8,6 +10,54 @@ const allowedCategories = [
   "Illustration",
   "Abstract",
 ];
+
+// Get all registered artists, including artists without artworks
+exports.getAllArtists = async (req, res) => {
+  try {
+    const [artists, artworkCounts] = await Promise.all([
+      User.find({ role: "artist" })
+        .select("name photoURL")
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      Artwork.aggregate([
+        {
+          $group: {
+            _id: "$artist",
+            artworkCount: { $sum: 1 },
+          },
+        },
+      ]),
+    ]);
+
+    const countMap = new Map(
+      artworkCounts.map((item) => [
+        item._id.toString(),
+        item.artworkCount,
+      ])
+    );
+
+    const artistsWithCounts = artists.map((artist) => ({
+      _id: artist._id,
+      name: artist.name,
+      photoURL: artist.photoURL || "",
+      artworkCount: countMap.get(artist._id.toString()) || 0,
+    }));
+
+    return res.json({
+      success: true,
+      count: artistsWithCounts.length,
+      artists: artistsWithCounts,
+    });
+  } catch (error) {
+    console.error("Get artists error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to retrieve artists.",
+    });
+  }
+};
 
 // Get all published artworks
 exports.getArtworks = async (req, res) => {
@@ -40,7 +90,7 @@ exports.getArtworks = async (req, res) => {
         "i"
       );
 
-      const matchingArtists = await require("../models/User").find({
+      const matchingArtists = await User.find({
         name: regex,
         role: "artist",
       }).select("_id");
@@ -109,6 +159,7 @@ exports.getArtworks = async (req, res) => {
         .sort(sortOptions[sort])
         .skip((pageNumber - 1) * pageSize)
         .limit(pageSize),
+
       Artwork.countDocuments(filter),
     ]);
 
@@ -247,37 +298,58 @@ exports.updateArtwork = async (req, res) => {
 
     if (title !== undefined) {
       if (typeof title !== "string" || !title.trim()) {
-        return res.status(400).json({ success: false, message: "Invalid title." });
+        return res.status(400).json({
+          success: false,
+          message: "Invalid title.",
+        });
       }
       artwork.title = title.trim();
     }
 
     if (description !== undefined) {
       if (typeof description !== "string" || !description.trim()) {
-        return res.status(400).json({ success: false, message: "Invalid description." });
+        return res.status(400).json({
+          success: false,
+          message: "Invalid description.",
+        });
       }
       artwork.description = description.trim();
     }
 
     if (imageURL !== undefined) {
-      if (typeof imageURL !== "string" || !/^https?:\/\/\S+$/i.test(imageURL)) {
-        return res.status(400).json({ success: false, message: "Invalid image URL." });
+      if (
+        typeof imageURL !== "string" ||
+        !/^https?:\/\/\S+$/i.test(imageURL)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid image URL.",
+        });
       }
       artwork.imageURL = imageURL.trim();
     }
 
     if (price !== undefined) {
       const parsedPrice = Number(price);
+
       if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
-        return res.status(400).json({ success: false, message: "Invalid price." });
+        return res.status(400).json({
+          success: false,
+          message: "Invalid price.",
+        });
       }
+
       artwork.price = parsedPrice;
     }
 
     if (category !== undefined) {
       if (!allowedCategories.includes(category)) {
-        return res.status(400).json({ success: false, message: "Invalid category." });
+        return res.status(400).json({
+          success: false,
+          message: "Invalid category.",
+        });
       }
+
       artwork.category = category;
     }
 
@@ -324,6 +396,8 @@ exports.deleteArtwork = async (req, res) => {
       message: "Artwork deleted successfully.",
     });
   } catch (error) {
+    console.error("Delete artwork error:", error);
+
     return res.status(400).json({
       success: false,
       message: "Unable to delete artwork.",
@@ -343,6 +417,8 @@ exports.getMyArtworks = async (req, res) => {
       artworks,
     });
   } catch (error) {
+    console.error("Get my artworks error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Unable to retrieve your artworks.",

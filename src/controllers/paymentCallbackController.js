@@ -15,6 +15,16 @@ const limits = {
   Premium: Infinity,
 };
 
+// Get the effective subscription based on its expiry date
+const getActiveSubscription = (user) => {
+  const isSubscriptionActive =
+    ["Pro", "Premium"].includes(user.subscription) &&
+    user.subscriptionExpiresAt &&
+    new Date(user.subscriptionExpiresAt) > new Date();
+
+  return isSubscriptionActive ? user.subscription : "Free";
+};
+
 // Verify the payment directly with SSLCommerz
 const verifyPayment = async (payload) => {
   const { tran_id, val_id } = payload;
@@ -127,7 +137,8 @@ const completePayment = async (payload) => {
           buyer: user._id,
         }).session(session);
 
-        const purchaseLimit = limits[user.subscription] ?? 3;
+        const activeSubscription = getActiveSubscription(user);
+        const purchaseLimit = limits[activeSubscription];
 
         if (purchaseCount >= purchaseLimit) {
           throw new Error("Purchase limit reached.");
@@ -168,9 +179,25 @@ const completePayment = async (payload) => {
           throw new Error("Invalid subscription plan.");
         }
 
+        const now = new Date();
+
+        const currentExpiry = user.subscriptionExpiresAt
+          ? new Date(user.subscriptionExpiresAt)
+          : now;
+
+        const hasActiveSubscription =
+          ["Pro", "Premium"].includes(user.subscription) &&
+          currentExpiry > now;
+
+        // Extend an active subscription instead of losing remaining days
+        const renewalStart = hasActiveSubscription
+          ? currentExpiry
+          : now;
+
         user.subscription = currentTransaction.plan;
+
         user.subscriptionExpiresAt = new Date(
-          Date.now() + 30 * 24 * 60 * 60 * 1000
+          renewalStart.getTime() + 30 * 24 * 60 * 60 * 1000
         );
 
         await user.save({ session });
@@ -261,6 +288,8 @@ exports.paymentIPN = async (req, res) => {
   } catch (error) {
     console.error("Payment IPN verification error:", error);
 
-    return res.status(400).send("Payment notification could not be verified.");
+    return res.status(400).send(
+      "Payment notification could not be verified."
+    );
   }
 };

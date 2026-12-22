@@ -1,4 +1,3 @@
-
 const sslcommerz = require("../config/sslcommerz");
 const Artwork = require("../models/Artwork");
 const User = require("../models/User");
@@ -98,12 +97,21 @@ exports.createArtworkCheckout = async (req, res) => {
       buyer: req.user._id,
     });
 
-    const purchaseLimit = limits[req.user.subscription] ?? 3;
+    const isSubscriptionActive =
+      ["Pro", "Premium"].includes(req.user.subscription) &&
+      req.user.subscriptionExpiresAt &&
+      new Date(req.user.subscriptionExpiresAt) > new Date();
 
+    const activeSubscription = isSubscriptionActive
+      ? req.user.subscription
+      : "Free";
+
+    const purchaseLimit = limits[activeSubscription] ?? 3;
     if (purchaseCount >= purchaseLimit) {
       return res.status(403).json({
         success: false,
-        message: "You have reached your purchase limit. Upgrade your subscription.",
+        message:
+          "You have reached your purchase limit. Upgrade your subscription.",
       });
     }
 

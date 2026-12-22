@@ -1,7 +1,9 @@
+
 const express = require("express");
 const router = express.Router();
 
 const {
+  getAllArtists,
   getArtworks,
   getArtworkById,
   createArtwork,
@@ -14,10 +16,16 @@ const verifyToken = require("../middleware/verifyToken");
 const authorizeRole = require("../middleware/authorizeRole");
 
 // Public routes
+router.get("/artists", getAllArtists);
 router.get("/", getArtworks);
 
 // Protected artist route
-router.get("/my-artworks", verifyToken, authorizeRole("artist"), getMyArtworks);
+router.get(
+  "/my-artworks",
+  verifyToken,
+  authorizeRole("artist"),
+  getMyArtworks
+);
 
 // Artwork details
 router.get("/:id", getArtworkById);
