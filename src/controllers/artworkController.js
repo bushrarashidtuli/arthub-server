@@ -12,10 +12,11 @@ const allowedCategories = [
   "Abstract",
 ];
 
+
 // Get all registered artists, including artists without artworks
 exports.getAllArtists = async (req, res) => {
   try {
-    const [artists, artworkCounts] = await Promise.all([
+    const [artists, artworkStats] = await Promise.all([
       User.find({ role: "artist" })
         .select("name photoURL")
         .sort({ createdAt: -1 })
@@ -26,29 +27,40 @@ exports.getAllArtists = async (req, res) => {
           $group: {
             _id: "$artist",
             artworkCount: { $sum: 1 },
+            salesCount: {
+              $sum: { $ifNull: ["$salesCount", 0] },
+            },
           },
         },
       ]),
     ]);
 
-    const countMap = new Map(
-      artworkCounts.map((item) => [
+    const statsMap = new Map(
+      artworkStats.map((item) => [
         item._id.toString(),
-        item.artworkCount,
+        {
+          artworkCount: item.artworkCount,
+          salesCount: item.salesCount,
+        },
       ])
     );
 
-    const artistsWithCounts = artists.map((artist) => ({
-      _id: artist._id,
-      name: artist.name,
-      photoURL: artist.photoURL || "",
-      artworkCount: countMap.get(artist._id.toString()) || 0,
-    }));
+    const artistsWithStats = artists.map((artist) => {
+      const stats = statsMap.get(artist._id.toString());
+
+      return {
+        _id: artist._id,
+        name: artist.name,
+        photoURL: artist.photoURL || "",
+        artworkCount: stats?.artworkCount || 0,
+        salesCount: stats?.salesCount || 0,
+      };
+    });
 
     return res.json({
       success: true,
-      count: artistsWithCounts.length,
-      artists: artistsWithCounts,
+      count: artistsWithStats.length,
+      artists: artistsWithStats,
     });
   } catch (error) {
     console.error("Get artists error:", error);
